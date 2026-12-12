@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/notfawkes/kanima-cloud/internal/api/handlers"
+	"github.com/notfawkes/kanima-cloud/internal/auth"
 	"github.com/notfawkes/kanima-cloud/internal/config"
 )
 
@@ -12,7 +13,9 @@ import (
 type RouterDeps struct {
 	Config      *config.Config
 	Logger      *slog.Logger
+	Verifier    auth.TokenVerifier
 	Health      *handlers.HealthHandler
+	Devices     *handlers.DeviceHandler
 	RateLimiter *RateLimiter
 }
 
@@ -23,6 +26,18 @@ func NewRouter(deps RouterDeps) http.Handler {
 	if deps.Health != nil {
 		mux.HandleFunc("GET /health", deps.Health.Health)
 		mux.HandleFunc("GET /ready", deps.Health.Ready)
+	}
+
+	if deps.Verifier != nil {
+		authMW := auth.Middleware(deps.Verifier)
+		if deps.Devices != nil {
+			mux.Handle("POST /api/v1/devices", authMW(http.HandlerFunc(deps.Devices.Register)))
+			mux.Handle("GET /api/v1/devices", authMW(http.HandlerFunc(deps.Devices.List)))
+			mux.Handle("GET /api/v1/devices/{deviceID}", authMW(http.HandlerFunc(deps.Devices.Get)))
+			mux.Handle("PATCH /api/v1/devices/{deviceID}", authMW(http.HandlerFunc(deps.Devices.Update)))
+			mux.Handle("POST /api/v1/devices/{deviceID}/revoke", authMW(http.HandlerFunc(deps.Devices.Revoke)))
+			mux.Handle("DELETE /api/v1/devices/{deviceID}", authMW(http.HandlerFunc(deps.Devices.Revoke)))
+		}
 	}
 
 	var handler http.Handler = mux

@@ -13,8 +13,10 @@ import (
 
 	"github.com/notfawkes/kanima-cloud/internal/api"
 	"github.com/notfawkes/kanima-cloud/internal/api/handlers"
+	"github.com/notfawkes/kanima-cloud/internal/auth"
 	"github.com/notfawkes/kanima-cloud/internal/config"
 	"github.com/notfawkes/kanima-cloud/internal/database"
+	"github.com/notfawkes/kanima-cloud/internal/devices"
 	"github.com/notfawkes/kanima-cloud/internal/logger"
 )
 
@@ -43,13 +45,22 @@ func run() error {
 	}
 	defer db.Close()
 
+	jwksClient := auth.NewJWKSClient(cfg.SupabaseJWKSURL, nil)
+	verifier := auth.NewVerifier(jwksClient, cfg.SupabaseJWTIssuer, cfg.SupabaseJWTAudience)
+
+	deviceRepo := devices.NewPostgresRepository(db)
+	deviceSvc := devices.NewService(deviceRepo)
+
 	rateLimiter := api.NewRateLimiter(ctx, cfg.RateLimitRequests, cfg.RateLimitWindow)
 	healthHandler := handlers.NewHealthHandler(db)
+	deviceHandler := handlers.NewDeviceHandler(deviceSvc)
 
 	router := api.NewRouter(api.RouterDeps{
 		Config:      cfg,
 		Logger:      log,
+		Verifier:    verifier,
 		Health:      healthHandler,
+		Devices:     deviceHandler,
 		RateLimiter: rateLimiter,
 	})
 
