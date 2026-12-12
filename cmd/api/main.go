@@ -18,6 +18,7 @@ import (
 	"github.com/notfawkes/kanima-cloud/internal/credentials"
 	"github.com/notfawkes/kanima-cloud/internal/database"
 	"github.com/notfawkes/kanima-cloud/internal/devices"
+	"github.com/notfawkes/kanima-cloud/internal/discovery"
 	"github.com/notfawkes/kanima-cloud/internal/invitations"
 	"github.com/notfawkes/kanima-cloud/internal/logger"
 	"github.com/notfawkes/kanima-cloud/internal/pools"
@@ -72,6 +73,13 @@ func run() error {
 		return fmt.Errorf("init credential signer: %w", err)
 	}
 
+	discoveryRepo := discovery.NewPostgresRepository(db)
+	discoverySvc := discovery.NewService(discoveryRepo, poolSvc, cfg.DiscoveryDefaultTTL, discovery.RelayConfig{
+		Enabled:    cfg.RelayEnabled,
+		PublicAddr: cfg.RelayPublicAddr,
+	})
+	go discoverySvc.StartCleanupLoop(ctx, 30*time.Second, log)
+
 	rateLimiter := api.NewRateLimiter(ctx, cfg.RateLimitRequests, cfg.RateLimitWindow)
 	inviteRateLimiter := api.NewRateLimiter(ctx, cfg.InviteRateLimitRequests, cfg.InviteRateLimitWindow)
 
@@ -80,6 +88,7 @@ func run() error {
 	poolHandler := handlers.NewPoolHandler(poolSvc)
 	invitationHandler := handlers.NewInvitationHandler(invSvc)
 	credentialHandler := handlers.NewCredentialHandler(credSigner)
+	discoveryHandler := handlers.NewDiscoveryHandler(discoverySvc)
 
 	router := api.NewRouter(api.RouterDeps{
 		Config:            cfg,
@@ -90,6 +99,7 @@ func run() error {
 		Pools:             poolHandler,
 		Invitations:       invitationHandler,
 		Credentials:       credentialHandler,
+		Discovery:         discoveryHandler,
 		RateLimiter:       rateLimiter,
 		InviteRateLimiter: inviteRateLimiter,
 	})

@@ -19,6 +19,7 @@ type RouterDeps struct {
 	Pools             *handlers.PoolHandler
 	Invitations       *handlers.InvitationHandler
 	Credentials       *handlers.CredentialHandler
+	Discovery         *handlers.DiscoveryHandler
 	RateLimiter       *RateLimiter
 	InviteRateLimiter *RateLimiter
 }
@@ -69,6 +70,12 @@ func NewRouter(deps RouterDeps) http.Handler {
 		}
 		if deps.Credentials != nil {
 			mux.Handle("POST /api/v1/pools/{poolID}/credentials", authMW(http.HandlerFunc(deps.Credentials.Issue)))
+		}
+		if deps.Discovery != nil {
+			mux.Handle("PUT /api/v1/pools/{poolID}/discovery", authMW(http.HandlerFunc(deps.Discovery.Register)))
+			mux.Handle("GET /api/v1/pools/{poolID}/discovery", authMW(http.HandlerFunc(deps.Discovery.Discover)))
+			mux.Handle("POST /api/v1/pools/{poolID}/discovery/heartbeat", authMW(http.HandlerFunc(deps.Discovery.Heartbeat)))
+			mux.Handle("DELETE /api/v1/pools/{poolID}/discovery/{deviceID}", authMW(http.HandlerFunc(deps.Discovery.Deregister)))
 		}
 	}
 
