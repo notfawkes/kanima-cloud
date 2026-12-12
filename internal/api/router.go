@@ -11,13 +11,16 @@ import (
 
 // RouterDeps aggregates dependencies required to wire HTTP routes and middleware.
 type RouterDeps struct {
-	Config      *config.Config
-	Logger      *slog.Logger
-	Verifier    auth.TokenVerifier
-	Health      *handlers.HealthHandler
-	Devices     *handlers.DeviceHandler
-	Pools       *handlers.PoolHandler
-	RateLimiter *RateLimiter
+	Config            *config.Config
+	Logger            *slog.Logger
+	Verifier          auth.TokenVerifier
+	Health            *handlers.HealthHandler
+	Devices           *handlers.DeviceHandler
+	Pools             *handlers.PoolHandler
+	Invitations       *handlers.InvitationHandler
+	Credentials       *handlers.CredentialHandler
+	RateLimiter       *RateLimiter
+	InviteRateLimiter *RateLimiter
 }
 
 // NewRouter constructs the root HTTP handler with security, logging, CORS, and route registration.
@@ -27,6 +30,9 @@ func NewRouter(deps RouterDeps) http.Handler {
 	if deps.Health != nil {
 		mux.HandleFunc("GET /health", deps.Health.Health)
 		mux.HandleFunc("GET /ready", deps.Health.Ready)
+	}
+	if deps.Credentials != nil {
+		mux.HandleFunc("GET /api/v1/credentials/public-keys", deps.Credentials.PublicKeys)
 	}
 
 	if deps.Verifier != nil {
@@ -49,6 +55,20 @@ func NewRouter(deps RouterDeps) http.Handler {
 			mux.Handle("POST /api/v1/pools/{poolID}/members", authMW(http.HandlerFunc(deps.Pools.AddOwnedMember)))
 			mux.Handle("POST /api/v1/pools/{poolID}/members/{deviceID}/approve", authMW(http.HandlerFunc(deps.Pools.ApproveMember)))
 			mux.Handle("DELETE /api/v1/pools/{poolID}/members/{deviceID}", authMW(http.HandlerFunc(deps.Pools.RemoveMember)))
+		}
+		if deps.Invitations != nil {
+			mux.Handle("POST /api/v1/pools/{poolID}/invitations", authMW(http.HandlerFunc(deps.Invitations.Create)))
+			mux.Handle("GET /api/v1/pools/{poolID}/invitations", authMW(http.HandlerFunc(deps.Invitations.List)))
+			mux.Handle("DELETE /api/v1/pools/{poolID}/invitations/{invitationID}", authMW(http.HandlerFunc(deps.Invitations.Revoke)))
+
+			redeemHandler := http.Handler(http.HandlerFunc(deps.Invitations.Redeem))
+			if deps.InviteRateLimiter != nil {
+				redeemHandler = deps.InviteRateLimiter.InviteMiddleware(redeemHandler)
+			}
+			mux.Handle("POST /api/v1/invitations/redeem", authMW(redeemHandler))
+		}
+		if deps.Credentials != nil {
+			mux.Handle("POST /api/v1/pools/{poolID}/credentials", authMW(http.HandlerFunc(deps.Credentials.Issue)))
 		}
 	}
 

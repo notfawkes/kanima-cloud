@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/notfawkes/kanima-cloud/internal/api/respond"
+	"github.com/notfawkes/kanima-cloud/internal/auth"
 	"github.com/notfawkes/kanima-cloud/internal/logger"
 )
 
@@ -241,6 +242,23 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 		if !rl.Allow("ip:" + ClientIP(r)) {
 			respond.Error(w, r, http.StatusTooManyRequests, "rate_limited", "too many requests; please try again later")
 			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// InviteMiddleware enforces stricter per-IP and per-user rate limits on invitation redemption.
+func (rl *RateLimiter) InviteMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !rl.Allow("invite:ip:" + ClientIP(r)) {
+			respond.Error(w, r, http.StatusTooManyRequests, "rate_limited", "too many invitation attempts; please try again later")
+			return
+		}
+		if id, ok := auth.IdentityFromContext(r.Context()); ok {
+			if !rl.Allow("invite:user:" + id.UserID.String()) {
+				respond.Error(w, r, http.StatusTooManyRequests, "rate_limited", "too many invitation attempts; please try again later")
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

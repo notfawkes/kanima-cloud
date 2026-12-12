@@ -15,8 +15,10 @@ import (
 	"github.com/notfawkes/kanima-cloud/internal/api/handlers"
 	"github.com/notfawkes/kanima-cloud/internal/auth"
 	"github.com/notfawkes/kanima-cloud/internal/config"
+	"github.com/notfawkes/kanima-cloud/internal/credentials"
 	"github.com/notfawkes/kanima-cloud/internal/database"
 	"github.com/notfawkes/kanima-cloud/internal/devices"
+	"github.com/notfawkes/kanima-cloud/internal/invitations"
 	"github.com/notfawkes/kanima-cloud/internal/logger"
 	"github.com/notfawkes/kanima-cloud/internal/pools"
 )
@@ -55,19 +57,41 @@ func run() error {
 	poolRepo := pools.NewPostgresRepository(db)
 	poolSvc := pools.NewService(poolRepo, deviceSvc)
 
+	invRepo := invitations.NewPostgresRepository(db)
+	invSvc := invitations.NewService(invRepo, poolSvc, deviceSvc, cfg.JoinCodeTTL)
+
+	credStore := credentials.NewPostgresStore(db)
+	credSigner, err := credentials.NewSigner(
+		cfg.SigningPrivateKey,
+		cfg.AdditionalPublicKeys,
+		cfg.DeviceTokenTTL,
+		poolSvc,
+		credStore,
+	)
+	if err != nil {
+		return fmt.Errorf("init credential signer: %w", err)
+	}
+
 	rateLimiter := api.NewRateLimiter(ctx, cfg.RateLimitRequests, cfg.RateLimitWindow)
+	inviteRateLimiter := api.NewRateLimiter(ctx, cfg.InviteRateLimitRequests, cfg.InviteRateLimitWindow)
+
 	healthHandler := handlers.NewHealthHandler(db)
 	deviceHandler := handlers.NewDeviceHandler(deviceSvc)
 	poolHandler := handlers.NewPoolHandler(poolSvc)
+	invitationHandler := handlers.NewInvitationHandler(invSvc)
+	credentialHandler := handlers.NewCredentialHandler(credSigner)
 
 	router := api.NewRouter(api.RouterDeps{
-		Config:      cfg,
-		Logger:      log,
-		Verifier:    verifier,
-		Health:      healthHandler,
-		Devices:     deviceHandler,
-		Pools:       poolHandler,
-		RateLimiter: rateLimiter,
+		Config:            cfg,
+		Logger:            log,
+		Verifier:          verifier,
+		Health:            healthHandler,
+		Devices:           deviceHandler,
+		Pools:             poolHandler,
+		Invitations:       invitationHandler,
+		Credentials:       credentialHandler,
+		RateLimiter:       rateLimiter,
+		InviteRateLimiter: inviteRateLimiter,
 	})
 
 	srv := &http.Server{
