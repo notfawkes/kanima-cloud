@@ -1,0 +1,24 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Binaries and build outputs
+/bin/
+/dist/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.out
+
+# Local data and logs
+/tmp/
+*.log
+.DS_Store
+
+# IDE directories
+.vscode/
+.idea/
