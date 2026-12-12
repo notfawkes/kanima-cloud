@@ -16,6 +16,7 @@ type RouterDeps struct {
 	Verifier    auth.TokenVerifier
 	Health      *handlers.HealthHandler
 	Devices     *handlers.DeviceHandler
+	Pools       *handlers.PoolHandler
 	RateLimiter *RateLimiter
 }
 
@@ -37,6 +38,17 @@ func NewRouter(deps RouterDeps) http.Handler {
 			mux.Handle("PATCH /api/v1/devices/{deviceID}", authMW(http.HandlerFunc(deps.Devices.Update)))
 			mux.Handle("POST /api/v1/devices/{deviceID}/revoke", authMW(http.HandlerFunc(deps.Devices.Revoke)))
 			mux.Handle("DELETE /api/v1/devices/{deviceID}", authMW(http.HandlerFunc(deps.Devices.Revoke)))
+		}
+		if deps.Pools != nil {
+			mux.Handle("POST /api/v1/pools", authMW(http.HandlerFunc(deps.Pools.Create)))
+			mux.Handle("GET /api/v1/pools", authMW(http.HandlerFunc(deps.Pools.List)))
+			mux.Handle("GET /api/v1/pools/{poolID}", authMW(http.HandlerFunc(deps.Pools.Get)))
+			mux.Handle("PATCH /api/v1/pools/{poolID}", authMW(http.HandlerFunc(deps.Pools.Update)))
+			mux.Handle("DELETE /api/v1/pools/{poolID}", authMW(http.HandlerFunc(deps.Pools.Delete)))
+			mux.Handle("GET /api/v1/pools/{poolID}/members", authMW(http.HandlerFunc(deps.Pools.ListMembers)))
+			mux.Handle("POST /api/v1/pools/{poolID}/members", authMW(http.HandlerFunc(deps.Pools.AddOwnedMember)))
+			mux.Handle("POST /api/v1/pools/{poolID}/members/{deviceID}/approve", authMW(http.HandlerFunc(deps.Pools.ApproveMember)))
+			mux.Handle("DELETE /api/v1/pools/{poolID}/members/{deviceID}", authMW(http.HandlerFunc(deps.Pools.RemoveMember)))
 		}
 	}
 

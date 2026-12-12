@@ -18,6 +18,7 @@ import (
 	"github.com/notfawkes/kanima-cloud/internal/database"
 	"github.com/notfawkes/kanima-cloud/internal/devices"
 	"github.com/notfawkes/kanima-cloud/internal/logger"
+	"github.com/notfawkes/kanima-cloud/internal/pools"
 )
 
 func main() {
@@ -51,9 +52,13 @@ func run() error {
 	deviceRepo := devices.NewPostgresRepository(db)
 	deviceSvc := devices.NewService(deviceRepo)
 
+	poolRepo := pools.NewPostgresRepository(db)
+	poolSvc := pools.NewService(poolRepo, deviceSvc)
+
 	rateLimiter := api.NewRateLimiter(ctx, cfg.RateLimitRequests, cfg.RateLimitWindow)
 	healthHandler := handlers.NewHealthHandler(db)
 	deviceHandler := handlers.NewDeviceHandler(deviceSvc)
+	poolHandler := handlers.NewPoolHandler(poolSvc)
 
 	router := api.NewRouter(api.RouterDeps{
 		Config:      cfg,
@@ -61,6 +66,7 @@ func run() error {
 		Verifier:    verifier,
 		Health:      healthHandler,
 		Devices:     deviceHandler,
+		Pools:       poolHandler,
 		RateLimiter: rateLimiter,
 	})
 
